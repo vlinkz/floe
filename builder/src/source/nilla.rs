@@ -45,12 +45,12 @@ impl Driver for NillaDriver<'_> {
         })
     }
 
-    fn build(&self, _system: &str, attr: &str) -> Result<BuildOutput> {
+    fn build(&self, _system: &str, attr: &str, main_program: &str) -> Result<BuildOutput> {
         let header = self.header();
         let label = format!("{} ({})", self.src.url, attr);
         let path = nix_attr_path_list(attr);
 
-        let store_path = nix::build_expr(&label, &format!("{header}attrPath {path}"))
+        let built = nix::build_expr(&label, &format!("{header}attrPath {path}"), main_program)
             .with_context(|| format!("building {label}"))?;
         let body = nix::PKG_METADATA_BODY;
         let pkg: nix::PkgMetadata = nix::eval_json(&[
@@ -63,7 +63,9 @@ impl Driver for NillaDriver<'_> {
 
         Ok(BuildOutput {
             attr: attr.to_owned(),
-            store_path,
+            drv_path: built.drv_path,
+            output_name: built.output_name,
+            store_path: built.store_path,
             unfree: pkg.unfree,
             version: pkg.version,
         })

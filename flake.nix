@@ -11,7 +11,7 @@
       sources = import ./npins;
       nixpkgs = sources.nixos-unstable;
       pkgsFor = system: import nixpkgs { inherit system; };
-      lib = (pkgsFor "x86_64-linux").lib;
+      lib = import (nixpkgs + "/lib");
 
       buildsDir = ./builds;
       appstreamDir = ./appstream;

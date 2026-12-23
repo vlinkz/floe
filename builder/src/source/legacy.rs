@@ -46,7 +46,7 @@ impl Driver for LegacyDriver<'_> {
         })
     }
 
-    fn build(&self, _system: &str, attr: &str) -> Result<BuildOutput> {
+    fn build(&self, _system: &str, attr: &str, main_program: &str) -> Result<BuildOutput> {
         if attr.is_empty() || attr.split('.').any(str::is_empty) {
             bail!(
                 "{}: legacy attr {:?} must be a non-empty dotted attr path",
@@ -57,8 +57,12 @@ impl Driver for LegacyDriver<'_> {
         let header = self.header();
         let path = nix_attr_path_list(attr);
 
-        let store_path = nix::build_expr(&self.label, &format!("{header}attrPath {path}"))
-            .with_context(|| format!("building legacy {} ({attr})", self.label))?;
+        let built = nix::build_expr(
+            &self.label,
+            &format!("{header}attrPath {path}"),
+            main_program,
+        )
+        .with_context(|| format!("building legacy {} ({attr})", self.label))?;
         let body = nix::PKG_METADATA_BODY;
         let pkg: nix::PkgMetadata = nix::eval_json(&[
             "eval",
@@ -70,7 +74,9 @@ impl Driver for LegacyDriver<'_> {
 
         Ok(BuildOutput {
             attr: attr.to_owned(),
-            store_path,
+            drv_path: built.drv_path,
+            output_name: built.output_name,
+            store_path: built.store_path,
             unfree: pkg.unfree,
             version: pkg.version,
         })

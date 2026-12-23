@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -36,29 +38,69 @@ pub fn flake_metadata(flake_url: &str) -> Result<FlakeMetadata> {
     Ok(FlakeMetadata { url: raw.url, rev })
 }
 
-pub fn build(installable: &str) -> Result<String> {
+#[derive(Debug, Clone)]
+pub struct BuiltOutput {
+    pub drv_path: String,
+    pub output_name: String,
+    pub store_path: String,
+}
+
+pub fn build(installable: &str, main_program: &str) -> Result<BuiltOutput> {
     build_args(
-        &["build", "--no-link", "--print-out-paths", installable],
+        &["build", "--no-link", "--json", installable],
         installable,
+        main_program,
     )
 }
 
-pub fn build_expr(label: &str, expr: &str) -> Result<String> {
+pub fn build_expr(label: &str, expr: &str, main_program: &str) -> Result<BuiltOutput> {
     build_args(
-        &["build", "--no-link", "--print-out-paths", "--expr", expr],
+        &["build", "--no-link", "--json", "--expr", expr],
         label,
+        main_program,
     )
 }
 
-fn build_args(args: &[&str], label: &str) -> Result<String> {
+fn build_args(args: &[&str], label: &str, main_program: &str) -> Result<BuiltOutput> {
     let stdout = run_capture(args, &format!("nix build for {label}"))?;
-    let s = std::str::from_utf8(&stdout).context("`nix build` stdout was not UTF-8")?;
-    s.lines()
-        .next()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .ok_or_else(|| anyhow!("`nix build` for {label} produced no out path"))
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct BuildResult {
+        drv_path: String,
+        outputs: BTreeMap<String, String>,
+    }
+
+    let results: Vec<BuildResult> = serde_json::from_slice(&stdout)
+        .with_context(|| format!("parsing `nix build --json` output for {label}"))?;
+    let [result] = <[BuildResult; 1]>::try_from(results).map_err(|results| {
+        anyhow!(
+            "`nix build` for {label} returned {} results (expected one)",
+            results.len()
+        )
+    })?;
+    let (output_name, store_path) = select_output(result.outputs, main_program)
+        .with_context(|| format!("selecting an output of {label}"))?;
+    Ok(BuiltOutput {
+        drv_path: result.drv_path,
+        output_name,
+        store_path,
+    })
+}
+
+/// Pick the only output, or the one that contains `bin/<main_program>`.
+fn select_output(
+    mut outputs: BTreeMap<String, String>,
+    main_program: &str,
+) -> Result<(String, String)> {
+    if outputs.len() > 1 {
+        outputs.retain(|_, path| Path::new(path).join("bin").join(main_program).is_file());
+    }
+    let count = outputs.len();
+    match (outputs.pop_first(), count) {
+        (Some(output), 1) => Ok(output),
+        _ => bail!("{count} outputs contain bin/{main_program} (expected one)"),
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

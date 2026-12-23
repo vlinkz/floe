@@ -32,10 +32,10 @@ impl Driver for FlakeDriver<'_> {
         })
     }
 
-    fn build(&self, _system: &str, attr: &str) -> Result<BuildOutput> {
+    fn build(&self, _system: &str, attr: &str, main_program: &str) -> Result<BuildOutput> {
         let installable = format!("{}#{}", self.flake_url(), attr);
-        let store_path =
-            nix::build(&installable).with_context(|| format!("building {installable}"))?;
+        let built = nix::build(&installable, main_program)
+            .with_context(|| format!("building {installable}"))?;
         let pkg: nix::PkgMetadata = nix::eval_json(&[
             "eval",
             "--json",
@@ -47,7 +47,9 @@ impl Driver for FlakeDriver<'_> {
         .unwrap_or_default();
         Ok(BuildOutput {
             attr: attr.to_owned(),
-            store_path,
+            drv_path: built.drv_path,
+            output_name: built.output_name,
+            store_path: built.store_path,
             unfree: pkg.unfree,
             version: pkg.version,
         })

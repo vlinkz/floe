@@ -27,21 +27,52 @@ let
 
   buildable = lib.filterAttrs (_: v: v != null) (builtins.mapAttrs (id: _: loadShard id) appDirs);
 
-  resolveLicense =
-    spdx:
-    let
-      direct = lib.filter (l: (l.spdxId or null) == spdx) (lib.attrValues lib.licenses);
-    in
-    if direct != [ ] then lib.head direct else spdx;
+  evalUpstream = import ./upstream.nix { inherit lib; };
+  trim = import ../builder/src/wrappers/trim.nix;
+  pinnedPkgs = import (import ../npins).nixos-unstable { inherit system; };
 
-  licenseIsUnfree = license: builtins.isAttrs license && (license.free or true) == false;
+  # nixpkgs derives meta.unfree from the license, so the recorded flag has to be
+  # part of it.
+  licenseFor =
+    shard:
+    let
+      spdx = shard.metadata.license or null;
+    in
+    if shard.unfree or false || lib.hasPrefix "LicenseRef-proprietary" (toString spdx) then
+      lib.licenses.unfree
+    else if spdx == null then
+      null
+    else
+      lib.getLicenseFromSpdxIdOr spdx {
+        shortName = spdx;
+        fullName = spdx;
+      };
 
   mkApp =
     id: shard:
     let
       closure = storePath shard.storePath;
       md = shard.metadata or { };
-      license = if md ? license then resolveLicense md.license else null;
+      license = licenseFor shard;
+
+      upstream = evalUpstream shard;
+      ops = shard.wrappers.trim or [ ];
+      source =
+        if ops == [ ] then
+          upstream
+        else
+          trim {
+            pkgs = pinnedPkgs;
+            inherit upstream;
+            inherit (shard) mainProgram;
+            strip = builtins.elem "strip-binaries" ops;
+            scrubToolchain = builtins.elem "scrub-toolchain:rust" ops;
+          };
+      fromSource =
+        if source.outPath == shard.storePath then
+          source
+        else
+          throw "${id}: source build gives ${source.outPath}, expected ${shard.storePath}";
 
       siblingShards = lib.filterAttrs (name: type: type == "regular" && lib.hasSuffix ".json" name) (
         builtins.readDir (buildsDir + "/${id}")
@@ -51,7 +82,6 @@ let
       meta = {
         mainProgram = shard.mainProgram;
         inherit platforms;
-        unfree = (shard.unfree or false) || licenseIsUnfree license;
       }
       // lib.optionalAttrs (md ? summary) { description = md.summary; }
       // lib.optionalAttrs (md ? longDescription) { longDescription = md.longDescription; }
@@ -62,6 +92,7 @@ let
       {
         inherit meta;
         version = shard.version;
+        passthru = { inherit fromSource upstream; };
       }
       ''
         ln -s ${closure} $out

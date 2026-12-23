@@ -10,6 +10,8 @@ pub mod nilla;
 #[derive(Debug, Clone)]
 pub struct BuildOutput {
     pub attr: String,
+    pub drv_path: String,
+    pub output_name: String,
     pub store_path: String,
     pub unfree: bool,
     pub version: Option<String>,
@@ -17,7 +19,7 @@ pub struct BuildOutput {
 
 pub trait Driver {
     fn resolve(&self) -> Result<Source>;
-    fn build(&self, system: &str, attr: &str) -> Result<BuildOutput>;
+    fn build(&self, system: &str, attr: &str, main_program: &str) -> Result<BuildOutput>;
 }
 
 pub fn make_driver<'a>(

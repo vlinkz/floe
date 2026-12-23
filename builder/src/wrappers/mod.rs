@@ -50,7 +50,6 @@ pub struct WrapperContext<'a> {
     pub upstream: &'a BuildOutput,
     pub main_program: &'a str,
     pub system: &'a str,
-    pub direct_refs: Vec<String>,
     pub nixpkgs: &'a NixpkgsPin,
 }
 
@@ -60,15 +59,13 @@ impl<'a> WrapperContext<'a> {
         main_program: &'a str,
         system: &'a str,
         nixpkgs: &'a NixpkgsPin,
-    ) -> Result<Self> {
-        let direct_refs = direct_references(&upstream.store_path)?;
-        Ok(Self {
+    ) -> Self {
+        Self {
             upstream,
             main_program,
             system,
-            direct_refs,
             nixpkgs,
-        })
+        }
     }
 }
 
@@ -80,7 +77,7 @@ pub trait Wrapper {
 }
 
 pub struct WrapperResult {
-    pub store_path: String,
+    pub output: nix::BuiltOutput,
     pub ops: Vec<String>,
 }
 
@@ -100,50 +97,30 @@ pub fn apply<W: Wrapper>(
     let expr = invocation::<W>(ctx, &extra_args);
 
     let label = format!("{}-{}", ctx.main_program, W::NAME);
-    let store_path = nix::build_expr(&label, &expr)
+    let output = nix::build_expr(&label, &expr, ctx.main_program)
         .with_context(|| format!("building {} wrapper derivation", W::NAME))?;
     let ops = eval_ops(&expr)?;
 
-    Ok(WrapperResult { store_path, ops })
-}
-
-fn direct_references(store_path: &str) -> Result<Vec<String>> {
-    let output = Command::new("nix-store")
-        .args(["--query", "--references", store_path])
-        .stderr(Stdio::inherit())
-        .output()
-        .with_context(|| format!("nix-store --query --references {store_path}"))?;
-    if !output.status.success() {
-        bail!("`nix-store --query --references {store_path}` failed");
-    }
-    let s = std::str::from_utf8(&output.stdout)
-        .context("`nix-store --query --references` produced non-UTF-8 output")?;
-    Ok(s.lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .map(str::to_owned)
-        .collect())
+    Ok(WrapperResult { output, ops })
 }
 
 fn invocation<W: Wrapper>(ctx: &WrapperContext<'_>, extra_args: &[(&str, String)]) -> String {
-    let refs_list = ctx
-        .direct_refs
-        .iter()
-        .map(|p| nix_string(p))
-        .collect::<Vec<_>>()
-        .join(" ");
-
+    // The derivation context keeps the result identical to a source build.
     let mut args = format!(
-        "nixpkgsUrl = {url};
-        nixpkgsHash = {hash};
-        system = {system};
-        upstreamPath = {upstream};
-        directRefs = [ {refs_list} ];
+        "pkgs = import (builtins.fetchTarball {{
+          url = {url};
+          sha256 = {hash};
+        }}) {{ system = {system}; }};
+        upstream = builtins.appendContext {upstream} {{
+          {drv}.outputs = [ {output_name} ];
+        }};
         mainProgram = {main};",
         url = nix_string(&ctx.nixpkgs.url),
         hash = nix_string(&ctx.nixpkgs.hash),
         system = nix_string(ctx.system),
         upstream = nix_string(&ctx.upstream.store_path),
+        drv = nix_string(&ctx.upstream.drv_path),
+        output_name = nix_string(&ctx.upstream.output_name),
         main = nix_string(ctx.main_program),
     );
     for (key, value) in extra_args {

@@ -88,17 +88,16 @@ pub fn run_build(ctx: &Ctx, app_id: &str, system: &str) -> Result<()> {
     info!("resolved source");
 
     let attr = manifest.attr_for(system);
-    let output = driver.build(system, &attr)?;
+    let output = driver.build(system, &attr, &manifest.main_program)?;
     info!(store = %output.store_path, "built");
 
     let bin_path = Path::new(&output.store_path)
         .join("bin")
         .join(&manifest.main_program);
     if !bin_path.exists() {
-        warn!(
-            main_program = %manifest.main_program,
-            path = %bin_path.display(),
-            "main program not found in closure (continuing; fix manifest if unintended)"
+        bail!(
+            "main program not found at {} (check mainProgram in the manifest)",
+            bin_path.display()
         );
     }
 
@@ -180,7 +179,9 @@ fn run_wrappers(
         ops_map.insert(Trim::NAME.to_owned(), result.ops);
         current = BuildOutput {
             attr: current.attr,
-            store_path: result.store_path,
+            drv_path: result.output.drv_path,
+            output_name: result.output.output_name,
+            store_path: result.output.store_path,
             unfree: current.unfree,
             version: current.version,
         };
@@ -215,7 +216,7 @@ fn run_one<W: Wrapper>(
     cfg: &W::Config,
 ) -> Result<wrappers::WrapperResult> {
     info!(wrapper = W::NAME, "applying wrapper");
-    let ctx = WrapperContext::new(upstream, main_program, system, nixpkgs)?;
+    let ctx = WrapperContext::new(upstream, main_program, system, nixpkgs);
     wrappers::apply(wrapper, &ctx, cfg)
 }
 

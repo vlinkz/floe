@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'registry/**'
+      - 'builder/src/wrappers/**'
+      - 'npins/sources.json'
       - '.github/workflows/build.yml'
   workflow_dispatch:
     inputs:
@@ -69,8 +71,15 @@ jobs:
         shell: bash
         env:
           REBUILD_ALL: ${{ github.event_name == 'workflow_dispatch' && inputs.rebuild_all }}
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
+
+          if [[ "$EVENT_NAME" == "push" ]] &&
+            ! git diff --quiet "$BEFORE_SHA" HEAD -- builder/src/wrappers npins/sources.json; then
+            REBUILD_ALL=true
+          fi
 
           if [[ "$REBUILD_ALL" == "true" ]]; then
             matrix=$(floe-builder list)

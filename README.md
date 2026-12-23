@@ -37,5 +37,17 @@ nix profile install github:vlinkz/floe#'"com.mitchellh.ghostty"'
 nix run github:vlinkz/floe#'"org.prismlauncher.PrismLauncher"'
 ```
 
+## Build an app from source
+
+Nix can't fall back to source by itself when an app is missing from the cache.
+To build one instead of downloading it:
+
+```bash
+nix build github:vlinkz/floe#'"io.github.eza_community.eza".fromSource'
+```
+
+`fromSource` fails if the result isn't the same store path floe publishes. Use
+`.upstream` for the original package, without floe's changes.
+
 # Todo
 - [ ] Sandboxing with `bwrap`
