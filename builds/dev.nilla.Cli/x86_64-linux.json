@@ -18,14 +18,14 @@
   },
   "attr": "packages.nilla-cli.result.x86_64-linux",
   "version": "0.0.0-alpha.12",
-  "storePath": "/nix/store/ykzlq2caja33zxh54gkqpvz08c011rcq-floe-trim",
-  "narHash": "sha256-be4rXnxTWLv3BR1dc22mZNvYIFk0B7iex8/IIOBbbYU=",
+  "storePath": "/nix/store/2mmmzlk1fkqmbsh1cq0xb3dnfh3ck464-floe-trim",
+  "narHash": "sha256-X4uAo/QCgTqkvahewsxa9ncB4Y4JCsc+zOFAoMhO+xw=",
   "closureSize": 35881352,
   "unfree": false,
   "upstream": {
     "storePath": "/nix/store/gc2pf2layv8lrwmki3bvc6l3rhim8fsr-nilla-0.0.0-alpha.12",
-    "narHash": "sha256-n0vksmnMZs3YTNPWDlDJuVRXhbpPPZC/g06RxginDG8=",
-    "closureSize": 2029530456
+    "narHash": "sha256-ounqRgJT/s1g62iRJLnARX8IxTqsZG5QusJiY/VEEqQ=",
+    "closureSize": 2029530296
   },
   "wrappers": {
     "trim": [
@@ -33,5 +33,5 @@
       "strip-binaries"
     ]
   },
-  "generated": "2026-04-29T07:07:21Z"
+  "generated": "2026-12-23T05:43:34Z"
 }

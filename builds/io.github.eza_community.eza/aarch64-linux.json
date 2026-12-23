@@ -18,7 +18,7 @@
   },
   "attr": "packages.aarch64-linux.default",
   "version": "git",
-  "storePath": "/nix/store/s6lqjgml6blz8z7hq90m0i8hhrx7nh20-floe-trim",
+  "storePath": "/nix/store/ggchh7a1n0cgfvvawxnb7fy1s5p47j4p-floe-trim",
   "narHash": "sha256-qea9Zv84qYPUQT1DPT00Ua21kUWq48zAzcgarco1jI8=",
   "closureSize": 57057112,
   "unfree": false,
@@ -33,5 +33,5 @@
       "strip-binaries"
     ]
   },
-  "generated": "2026-04-29T08:32:24Z"
+  "generated": "2026-12-23T05:44:13Z"
 }
