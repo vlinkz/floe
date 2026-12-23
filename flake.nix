@@ -1,6 +1,6 @@
 {
   nixConfig = {
-    extra-substituters = [ "https://cache.floepkgs.org/floe" ];
+    extra-substituters = [ "https://cache.floepkgs.org" ];
     extra-trusted-public-keys = [ "floe:EFpHpRyPQiuT+GepNk8DuL+pNB8JlWRiNk6uSAJ3Uuk=" ];
   };
 

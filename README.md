@@ -10,7 +10,7 @@ Prebuilt & self-published Linux app distribution via Nix.
 
 ```nix
 nix.settings = {
-  extra-substituters = [ "https://cache.floepkgs.org/floe" ];
+  extra-substituters = [ "https://cache.floepkgs.org" ];
   extra-trusted-public-keys = [ "floe:EFpHpRyPQiuT+GepNk8DuL+pNB8JlWRiNk6uSAJ3Uuk=" ];
 };
 ```
@@ -20,7 +20,7 @@ nix.settings = {
 Add to `~/.config/nix/nix.conf` (per-user) or `/etc/nix/nix.conf` (system-wide):
 
 ```ini
-extra-substituters = https://cache.floepkgs.org/floe
+extra-substituters = https://cache.floepkgs.org
 extra-trusted-public-keys = floe:EFpHpRyPQiuT+GepNk8DuL+pNB8JlWRiNk6uSAJ3Uuk=
 ```
 

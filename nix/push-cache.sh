@@ -7,7 +7,7 @@ fi
 
 : "${CACHE_S3_ENDPOINT:?}" "${CACHE_BUCKET:?}" "${CACHE_SIGNING_KEY:?}"
 upstream="${UPSTREAM_CACHE:-https://cache.nixos.org}"
-dest="s3://$CACHE_BUCKET/${CACHE_PREFIX:-floe}"
+dest="s3://$CACHE_BUCKET"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
