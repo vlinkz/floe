@@ -70,27 +70,6 @@ jobs:
           path="$(nix-shell nix/shells/ci.nix --run 'echo "$PATH"')"
           echo "PATH=$path" >> "$GITHUB_ENV"
 
-      - name: Check for cache token
-        id: cache
-        if: steps.filter.outputs.skip != 'true'
-        env:
-          CACHE_TOKEN: ${{ secrets.FLOE_CACHE_TOKEN }}
-        run: |
-          if [[ -n "${CACHE_TOKEN:-}" ]]; then
-            echo "have_token=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "have_token=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Attic login
-        if: steps.filter.outputs.skip != 'true' && steps.cache.outputs.have_token == 'true'
-        env:
-          ATTIC_ENDPOINT: ${{ vars.FLOE_CACHE_ENDPOINT }}
-          ATTIC_CACHE: ${{ vars.FLOE_CACHE_NAME }}
-          ATTIC_TOKEN: ${{ secrets.FLOE_CACHE_TOKEN }}
-        run: |
-          attic login --set-default "$ATTIC_CACHE" "$ATTIC_ENDPOINT" "$ATTIC_TOKEN"
-
       - name: Check for AppStream S3 credentials
         id: appstream
         if: steps.filter.outputs.skip != 'true'
@@ -106,13 +85,6 @@ jobs:
             echo "have_credentials=false" >> "$GITHUB_OUTPUT"
             echo "::warning::missing S3 credentials; nothing to upload"
           fi
-
-      - name: Snapshot store
-        id: pre
-        if: steps.filter.outputs.skip != 'true'
-        run: |
-          nix path-info --all > "$RUNNER_TEMP/store-before.txt"
-          echo "before=$RUNNER_TEMP/store-before.txt" >> "$GITHUB_OUTPUT"
 
       - name: Regenerate slices
         if: steps.filter.outputs.skip != 'true'
@@ -139,18 +111,3 @@ jobs:
             exit 0
           fi
           s5cmd --endpoint-url "$ENDPOINT" cp "$src/*" "s3://${BUCKET}/${SYSTEM}/"
-
-      - name: Push new store paths to Attic
-        if: steps.filter.outputs.skip != 'true' && steps.cache.outputs.have_token == 'true'
-        env:
-          ATTIC_CACHE: ${{ vars.FLOE_CACHE_NAME }}
-          BEFORE: ${{ steps.pre.outputs.before }}
-        run: |
-          set -euo pipefail
-          new=$(comm -23 <(nix path-info --all | sort -u) <(sort -u "$BEFORE"))
-          if [[ -z "$new" ]]; then
-            echo "No new store paths to push."
-            exit 0
-          fi
-          # shellcheck disable=SC2086
-          attic push "$ATTIC_CACHE" $new

@@ -7,7 +7,7 @@ in
 pkgs.mkShellNoCC {
   packages = [
     floe-builder
-    pkgs.attic-client
+    (pkgs.callPackage ../push-cache.nix { })
     pkgs.s5cmd
     pkgs.jq
   ];

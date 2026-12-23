@@ -64,32 +64,6 @@ jobs:
           git fetch origin main
           git reset --hard origin/main
 
-      - name: Check for cache token
-        id: cache
-        env:
-          CACHE_TOKEN: ${{ secrets.FLOE_CACHE_TOKEN }}
-        run: |
-          if [[ -n "${CACHE_TOKEN:-}" ]]; then
-            echo "have_token=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "have_token=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Attic login
-        if: steps.cache.outputs.have_token == 'true'
-        env:
-          ATTIC_ENDPOINT: ${{ vars.FLOE_CACHE_ENDPOINT }}
-          ATTIC_CACHE: ${{ vars.FLOE_CACHE_NAME }}
-          ATTIC_TOKEN: ${{ secrets.FLOE_CACHE_TOKEN }}
-        run: |
-          attic login --set-default "$ATTIC_CACHE" "$ATTIC_ENDPOINT" "$ATTIC_TOKEN"
-
-      - name: Snapshot store
-        id: pre
-        run: |
-          nix path-info --all > "$RUNNER_TEMP/store-before.txt"
-          echo "before=$RUNNER_TEMP/store-before.txt" >> "$GITHUB_OUTPUT"
-
       - name: Compute matrix
         id: matrix
         shell: bash
@@ -116,20 +90,18 @@ jobs:
           # GHA matrix `include` expects an array of objects.
           echo "matrix={\"include\":$matrix}" >> "$GITHUB_OUTPUT"
 
-      - name: Push new store paths to Attic
-        if: steps.cache.outputs.have_token == 'true'
+      - name: Push to binary cache
+        continue-on-error: true
         env:
-          ATTIC_CACHE: ${{ vars.FLOE_CACHE_NAME }}
-          BEFORE: ${{ steps.pre.outputs.before }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.FLOE_CACHE_S3_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.FLOE_CACHE_S3_SECRET }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: true
+          CACHE_S3_ENDPOINT: ${{ vars.FLOE_CACHE_S3_ENDPOINT }}
+          CACHE_BUCKET: ${{ vars.FLOE_CACHE_BUCKET }}
+          CACHE_SIGNING_KEY: ${{ secrets.FLOE_CACHE_SIGNING_KEY }}
         run: |
-          set -euo pipefail
-          new=$(comm -23 <(nix path-info --all | sort -u) <(sort -u "$BEFORE"))
-          if [[ -z "$new" ]]; then
-            echo "No new store paths to push."
-            exit 0
-          fi
-          # shellcheck disable=SC2086
-          attic push "$ATTIC_CACHE" $new
+          floe-push-cache "$(nix path-info "$(command -v floe-builder)")"
 
   build:
     name: Build ${{ matrix.app }} (${{ matrix.system }})
@@ -173,32 +145,6 @@ jobs:
           path="$(nix-shell nix/shells/ci.nix --run 'echo "$PATH"')"
           echo "PATH=$path" >> "$GITHUB_ENV"
 
-      - name: Check for cache token
-        id: cache
-        env:
-          CACHE_TOKEN: ${{ secrets.FLOE_CACHE_TOKEN }}
-        run: |
-          if [[ -n "${CACHE_TOKEN:-}" ]]; then
-            echo "have_token=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "have_token=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Attic login
-        if: steps.cache.outputs.have_token == 'true'
-        env:
-          ATTIC_ENDPOINT: ${{ vars.FLOE_CACHE_ENDPOINT }}
-          ATTIC_CACHE: ${{ vars.FLOE_CACHE_NAME }}
-          ATTIC_TOKEN: ${{ secrets.FLOE_CACHE_TOKEN }}
-        run: |
-          attic login --set-default "$ATTIC_CACHE" "$ATTIC_ENDPOINT" "$ATTIC_TOKEN"
-
-      - name: Snapshot store
-        id: pre
-        run: |
-          nix path-info --all > "$RUNNER_TEMP/store-before.txt"
-          echo "before=$RUNNER_TEMP/store-before.txt" >> "$GITHUB_OUTPUT"
-
       - name: Build app
         env:
           FLOE_APPSTREAM_BASE_URL: ${{ vars.FLOE_APPSTREAM_BASE_URL }}
@@ -206,20 +152,20 @@ jobs:
           floe-builder \
             build --app "${{ matrix.app }}" --system "${{ matrix.system }}"
 
-      - name: Push new store paths to Attic
-        if: steps.cache.outputs.have_token == 'true'
+      - name: Push to binary cache
         env:
-          ATTIC_CACHE: ${{ vars.FLOE_CACHE_NAME }}
-          BEFORE: ${{ steps.pre.outputs.before }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.FLOE_CACHE_S3_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.FLOE_CACHE_S3_SECRET }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: true
+          CACHE_S3_ENDPOINT: ${{ vars.FLOE_CACHE_S3_ENDPOINT }}
+          CACHE_BUCKET: ${{ vars.FLOE_CACHE_BUCKET }}
+          CACHE_SIGNING_KEY: ${{ secrets.FLOE_CACHE_SIGNING_KEY }}
         run: |
-          set -euo pipefail
-          new=$(comm -23 <(nix path-info --all | sort -u) <(sort -u "$BEFORE"))
-          if [[ -z "$new" ]]; then
-            echo "No new store paths to push."
-            exit 0
-          fi
-          # shellcheck disable=SC2086
-          attic push "$ATTIC_CACHE" $new
+          record="builds/${{ matrix.app }}/${{ matrix.system }}.json"
+          floe-push-cache \
+            "$(jq -re .storePath "$record")" \
+            "$(nix path-info "$(command -v floe-builder)")"
 
       - name: Check for AppStream S3 credentials
         id: appstream
@@ -237,7 +183,7 @@ jobs:
           fi
 
       - name: Upload AppStream slice
-        if: steps.cache.outputs.have_token == 'true' && steps.appstream.outputs.have_credentials == 'true'
+        if: steps.appstream.outputs.have_credentials == 'true'
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.FLOE_APPSTREAM_S3_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.FLOE_APPSTREAM_S3_SECRET }}
